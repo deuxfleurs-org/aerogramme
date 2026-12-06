@@ -38,7 +38,7 @@ args@{
   cargoConfig ? {},
 }:
 let
-  nixifiedLockHash = "9f5d29b569cce25e1f3076ad959bcddeb4330a1b71ebd21cb62026dbd32491e8";
+  nixifiedLockHash = "3b266ffdcf196cc869588a39837a09927bebe4983619c085f25ce8af963f6d7f";
   workspaceSrc = if args.workspaceSrc == null then ./. else args.workspaceSrc;
   currentLockHash = builtins.hashFile "sha256" (workspaceSrc + /Cargo.lock);
   lockHashIgnored = if ignoreLockHash
@@ -297,6 +297,7 @@ in
     registry = "unknown";
     src = fetchCrateLocal workspaceSrc;
     features = builtins.concatLists [
+      (lib.optional (rootFeatures' ? "aerogramme/backtrace") "backtrace")
       (lib.optional (rootFeatures' ? "aerogramme/condstore") "condstore")
     ];
     dependencies = {
@@ -6329,11 +6330,13 @@ in
       [ "signal-hook-registry" ]
       [ "socket2" ]
       [ "sync" ]
+      (lib.optional (rootFeatures' ? "aerogramme/backtrace") "taskdump")
       [ "time" ]
       [ "tokio-macros" ]
       [ "windows-sys" ]
     ];
     dependencies = {
+      ${ if false then "backtrace" else null } = (rustPackages."registry+https://github.com/rust-lang/crates.io-index".backtrace."0.3.77" { inherit profileName; }).out;
       bytes = (rustPackages."registry+https://github.com/rust-lang/crates.io-index".bytes."1.12.2" { inherit profileName; }).out;
       ${ if hostPlatform.isUnix || hostPlatform.parsed.kernel.name == "wasi" then "libc" else null } = (rustPackages."registry+https://github.com/rust-lang/crates.io-index".libc."0.2.191" { inherit profileName; }).out;
       mio = (rustPackages."registry+https://github.com/rust-lang/crates.io-index".mio."1.2.5" { inherit profileName; }).out;

@@ -5,7 +5,6 @@ use std::sync::Arc;
 use anyhow::Result;
 use futures::{FutureExt, TryFutureExt};
 use log::*;
-use tokio::sync::watch;
 
 use aero_proto::dav;
 use aero_proto::imap;
@@ -15,6 +14,8 @@ use aero_user::config::*;
 use aero_user::login::ArcLoginProvider;
 use aero_user::login::{demo_provider::*, ldap_provider::*, static_provider::*};
 use metrics;
+
+use crate::unixsig;
 
 pub struct Server {
     lmtp_server: Option<Arc<LmtpServer>>,
@@ -104,7 +105,7 @@ impl Server {
             drop(file);
         }
 
-        let (exit_signal, provoke_exit) = watch_ctrl_c();
+        let (exit_signal, provoke_exit) = unixsig::warm_shutdown();
         let exit_on_err = move |err: anyhow::Error| {
             error!("Error: {}", err);
             let _ = provoke_exit.send(true);
@@ -173,28 +174,23 @@ impl Server {
             ),
         };
 
-        lmtp_task.await.expect("Tokio task await failure");
-        imap_unsecure_task.await.expect("Tokio task await failure");
-        imap_task.await.expect("Tokio task await failure");
-        auth_task.await.expect("Tokio task await failure");
-        dav_unsecure_task.await.expect("Tokio task await failure");
-        dav_task.await.expect("Tokio task await failure");
-        metric_task.await.expect("Tokio task await failure");
+        let backtrace_task = tokio::spawn(unixsig::backtrace_manager(exit_signal.clone()));
+
+        lmtp_task.await.expect("Tokio LMTP task await failure");
+        imap_unsecure_task
+            .await
+            .expect("Tokio IMAP unsecure task await failure");
+        imap_task.await.expect("Tokio IMAP task await failure");
+        auth_task.await.expect("Tokio Auth task await failure");
+        dav_unsecure_task
+            .await
+            .expect("Tokio DAV unsecure task await failure");
+        dav_task.await.expect("Tokio DAV task await failure");
+        metric_task.await.expect("Tokio metrics task await failure");
+        backtrace_task
+            .await
+            .expect("Tokio backtrace task await failure");
 
         Ok(())
     }
-}
-
-pub fn watch_ctrl_c() -> (watch::Receiver<bool>, Arc<watch::Sender<bool>>) {
-    let (send_cancel, watch_cancel) = watch::channel(false);
-    let send_cancel = Arc::new(send_cancel);
-    let send_cancel_2 = send_cancel.clone();
-    tokio::spawn(async move {
-        tokio::signal::ctrl_c()
-            .await
-            .expect("failed to install CTRL+C signal handler");
-        info!("Received CTRL+C, shutting down.");
-        send_cancel.send(true).unwrap();
-    });
-    (watch_cancel, send_cancel_2)
 }

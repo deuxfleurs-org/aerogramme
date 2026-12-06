@@ -89,19 +89,56 @@ unnecessary_wraps = "warn"
 EOF
 '';
 
+          # [i] Select the feature set. Some features are not compatible with some architectures.
+          rootFeatures = [ 
+              # -- global features --
+              # "aerogramme/condstore"  # @FIXME: disabled as we want to improve the design before.
+            ] ++ pkgs.lib.optionals (triple.go != "arm") [
+              # -- features for amd64 and arm64 only --
+              "aerogramme/backtrace"
+            ];
+
+          # [i] cargo2nix misses a feature to dynamically switch a dependency.
+          # Here we introduce a hotfix for the backtrace crate.
+          # @FIXME: it's a hack and a fix should be upstreamed in cargo2nix instead
+          # @FIXME: the simpler/proper approach would be to extend cargo2nix so it supports features
+          # and generate a per-feature Cargo.nix file.
+          # @FIXME: another option would be to accept the per-crate compilation approach failed
+          # and switch to naersk/crate2nix/crane/etc.; accept that cargo is a black box; and pile build systems upon each other.
+          # @REF: https://github.com/cargo2nix/cargo2nix/issues/248
+          cargoNix =
+            let
+              oldStr = "\${ if false then \"backtrace\" else null }";
+              newStr = "\${ if builtins.elem \"taskdump\" features then \"backtrace\" else null }";
+              content = builtins.readFile ./Cargo.nix;
+            in
+            import (pkgsCross.writeText "Cargo.nix" (builtins.replaceStrings [ oldStr ] [ newStr ] content));
+
           # [i] Cargo2nix build declaration
           project = pkgsCross.rustBuilder.makePackageSet({
-            packageFun = import ./Cargo.nix;
+            inherit rootFeatures;
+            packageFun = cargoNix;
             target = triple.rust;
             release = true;
             rustChannel = rust_version;
+            workspaceSrc = ./.;
             packageOverrides = pkgs: pkgs.rustBuilder.overrides.all ++ [
+              # Allow tokio_unstable in all our crates
+              (pkgs.rustBuilder.rustLib.makeOverride {
+                overrideAttrs = drv: {
+                  RUSTFLAGS = (drv.RUSTFLAGS or "") + " --cfg tokio_unstable";
+                };
+              })
+
+              # Fix a k2v incompatibility due to the workspace approach in garage
               (pkgs.rustBuilder.rustLib.makeOverride {
                 name = "k2v-client";
                 overrideAttrs = drv: {
                     overrideCargoManifest = k2vManifest drv;
                 };
               })
+
+              # aws-lc-sys needs more packages on armv6l
               (pkgs.rustBuilder.rustLib.makeOverride {
                 name = "aws-lc-sys";
                 overrideAttrs = drv: {
@@ -122,33 +159,33 @@ EOF
           crate = (project.workspace.aerogramme {});
 
           # [i] For static builds
-	  bin = pkgs.stdenv.mkDerivation {
-	    # volontarily break the dependency chain between crate
-	    # and the rest of the nix ecosystem as we know our binary
-	    # is statically compiled and thus the deps chain wrong.
+          bin = pkgs.stdenv.mkDerivation {
+            # volontarily break the dependency chain between crate
+            # and the rest of the nix ecosystem as we know our binary
+            # is statically compiled and thus the deps chain wrong.
             pname = "${crate.name}-bin";
             version = crate.version;
-	    nativeBuildInputs = [ pkgs.removeReferencesTo ];
+            nativeBuildInputs = [ pkgs.removeReferencesTo ];
             dontUnpack = true;
             dontBuild = true;
             installPhase = ''
               cp ${crate.bin}/bin/aerogramme $out
-	      remove-references-to -t ${project.rustToolchain} $out
+              remove-references-to -t ${project.rustToolchain} $out
             '';
           };
 
-	  # [i] For container builds.
+          # [i] For container builds.
           # We add nix PKI root for HTTPS clients
-	  fhs = pkgs.stdenv.mkDerivation {
+          fhs = pkgs.stdenv.mkDerivation {
             pname = "${crate.name}-fhs";
             version = crate.version;
-	    nativeBuildInputs = [ pkgs.removeReferencesTo ];
+            nativeBuildInputs = [ pkgs.removeReferencesTo ];
             dontUnpack = true;
             dontBuild = true;
             installPhase = ''
               mkdir -p $out/bin
               cp ${crate.bin}/bin/aerogramme $out/bin/
-	      remove-references-to -t ${project.rustToolchain} $out/bin/aerogramme
+              remove-references-to -t ${project.rustToolchain} $out/bin/aerogramme
               cp -r ${pkgsCross.cacert}/etc $out/
             '';
           };
@@ -184,7 +221,7 @@ EOF
         ###
         tools = rec {
           version = cross.amd64.crate.version; # bind version on amd64 crate
-	  alba = albatros.packages.${system}.alba;
+          alba = albatros.packages.${system}.alba;
 
           fmt = pkgs.writeScriptBin "aerogramme-fmt" ''
 #!/usr/bin/env bash
@@ -242,12 +279,12 @@ ${alba} container push -t aerogramme:${version} docker/ "docker://docker.io/dxfl
 
         };
 
-	shell = pkgs.mkShell {
+        shell = pkgs.mkShell {
           buildInputs = [
             pkgs.openssl
             pkgs.pkg-config
-	    pkgs.rust-bin.stable.${rust_version}.default
-	    cargo2nix.packages.${system}.cargo2nix
+            pkgs.rust-bin.stable.${rust_version}.default
+            cargo2nix.packages.${system}.cargo2nix
           ];
         };
 
@@ -257,7 +294,7 @@ ${alba} container push -t aerogramme:${version} docker/ "docker://docker.io/dxfl
             version = tools.version; 
           };
 
-	  devShells.default = shell;
+          devShells.default = shell;
 
           packages = {
             inherit cross tools;
