@@ -17,12 +17,12 @@ backtrace = ["tokio/taskdump"]
 [dependencies]
 aero-user.workspace = true
 aero-proto.workspace = true
-metrics.workspace = true
 
 anyhow.workspace = true
 backtrace.workspace = true
 futures.workspace = true
 tokio.workspace = true
+lazy_static.workspace = true
 log.workspace = true
 nix.workspace = true
 clap.workspace = true
@@ -30,6 +30,8 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 rpassword.workspace = true
 rustls.workspace = true
+prometheus.workspace = true
+prometheus-hyper.workspace = true
 
 [dev-dependencies]
 reqwest.workspace = true

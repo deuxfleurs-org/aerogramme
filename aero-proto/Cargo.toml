@@ -20,7 +20,6 @@ aero-ical.workspace = true
 aero-sasl.workspace = true
 aero-user.workspace = true
 aero-vcard.workspace = true
-metrics.workspace = true
 
 async-trait.workspace = true
 anyhow.workspace = true

@@ -1,3 +1,4 @@
+mod metrics;
 mod server;
 mod unixsig;
 

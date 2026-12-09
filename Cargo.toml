@@ -13,7 +13,6 @@ members = [
   "smtp-server",
   "smtp-server-types",
   "aero-dav/fuzz",
-  "metrics",
   "aerogramme",
 ]
 
@@ -34,7 +33,6 @@ aero-proto = { version = "0.6.1", path = "aero-proto" }
 aero-sasl = { version = "0.6.1", path = "aero-sasl" }
 aero-user = { version = "0.6.1", path = "aero-user" }
 aero-vcard = { version = "0.6.1", path = "aero-vcard" }
-metrics = { version = "0.6.1", path = "metrics" }
 aerogramme = { version = "0.6.1", path = "aerogramme" }
 
 # async runtime

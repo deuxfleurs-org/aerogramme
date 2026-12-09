@@ -13,8 +13,8 @@ use aero_proto::sasl as auth;
 use aero_user::config::*;
 use aero_user::login::ArcLoginProvider;
 use aero_user::login::{demo_provider::*, ldap_provider::*, static_provider::*};
-use metrics;
 
+use crate::metrics;
 use crate::unixsig;
 
 pub struct Server {

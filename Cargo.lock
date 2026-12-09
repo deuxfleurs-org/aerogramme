@@ -109,7 +109,6 @@ dependencies = [
  "imap-codec",
  "imap-flow",
  "lazy_static",
- "metrics",
  "prometheus",
  "quick-xml",
  "rustls 0.23.46",
@@ -188,9 +187,11 @@ dependencies = [
  "backtrace",
  "clap",
  "futures",
+ "lazy_static",
  "log",
- "metrics",
  "nix",
+ "prometheus",
+ "prometheus-hyper",
  "quick-xml",
  "reqwest",
  "rpassword",
@@ -2807,20 +2808,6 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
-
-[[package]]
-name = "metrics"
-version = "0.6.1"
-dependencies = [
- "aero-user",
- "anyhow",
- "futures",
- "lazy_static",
- "prometheus",
- "prometheus-hyper",
- "tokio",
- "tracing",
-]
 
 [[package]]
 name = "mime"
