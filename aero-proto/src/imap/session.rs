@@ -1,7 +1,7 @@
 use aero_user::login::ArcLoginProvider;
 use anyhow::{anyhow, bail, Context, Result};
 use imap_codec::imap_types::{
-    command::Command,
+    command::{Command, CommandBody},
     core::Tag,
     response::{Code, Status},
 };
@@ -37,8 +37,8 @@ pub struct Instance {
 }
 impl Instance {
     pub fn new(login_provider: ArcLoginProvider, cap: ServerCapability) -> Self {
-        INSTANCES_CREATED.inc();
-        INSTANCES_CURRENT.inc();
+        o11y::INSTANCES_CREATED.inc();
+        o11y::INSTANCES_CURRENT.inc();
         let client_cap = ClientCapability::new(&cap);
         Self {
             login_provider,
@@ -52,7 +52,12 @@ impl Instance {
         match req {
             Request::IdleStart(tag) => self.idle_init(tag),
             Request::IdlePoll => self.idle_poll().await,
-            Request::ImapCommand(cmd) => self.command(cmd).await,
+            Request::ImapCommand(cmd) => {
+                let witness = o11y::CmdWitness::new(&cmd);
+                let ret = self.command(cmd).await;
+                witness.observe();
+                ret
+            }
         }
     }
 
@@ -236,6 +241,85 @@ impl Instance {
 
 impl Drop for Instance {
     fn drop(&mut self) {
-        INSTANCES_CURRENT.dec();
+        o11y::INSTANCES_CURRENT.dec();
+    }
+}
+
+mod o11y {
+    //----- Observability
+    use super::*;
+    use prometheus::*;
+
+    lazy_static::lazy_static! {
+        pub static ref INSTANCES_CREATED: IntCounter = register_int_counter!(
+            "imap_instances_created_total",
+            "Number of created IMAP sessions since server run",
+        ).unwrap();
+
+        pub static ref INSTANCES_CURRENT: IntGauge = register_int_gauge!(
+            "imap_instances_current",
+            "Number of current IMAP active sessions",
+        ).unwrap();
+
+        pub static ref IMAP_COMMAND_DURATION: HistogramVec = register_histogram_vec!(
+            "imap_command_durations_seconds",
+            "IMAP commands duration",
+            &[ "cmd" ],
+            vec![0.00001, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 15.0, 30.0, 60.0, 600.0],
+        ).unwrap();
+    }
+
+    fn cmd_to_label<'a>(cmd: &Command<'a>) -> &'static str {
+        match &cmd.body {
+            CommandBody::Capability => "capability",
+            CommandBody::Noop => "noop",
+            CommandBody::Logout => "logout",
+            CommandBody::Authenticate { .. } => "authenticate",
+            CommandBody::Login { .. } => "login",
+            CommandBody::Select { .. } => "select",
+            CommandBody::Unselect => "unselect",
+            CommandBody::Examine { .. } => "examine",
+            CommandBody::Create { .. } => "create",
+            CommandBody::Delete { .. } => "delete",
+            CommandBody::Rename { .. } => "rename",
+            CommandBody::Subscribe { .. } => "subscribe",
+            CommandBody::Unsubscribe { .. } => "unsubscribe",
+            CommandBody::List { .. } => "list",
+            CommandBody::Lsub { .. } => "lsub",
+            CommandBody::Status { .. } => "status",
+            CommandBody::Append { .. } => "append",
+            CommandBody::Check => "check",
+            CommandBody::Close => "close",
+            CommandBody::Expunge { .. } => "expunge",
+            CommandBody::Search { .. } => "search",
+            CommandBody::Fetch { .. } => "fetch",
+            CommandBody::Store { .. } => "store",
+            CommandBody::Copy { .. } => "copy",
+            CommandBody::Idle => "idle",
+            CommandBody::Enable { .. } => "enable",
+            CommandBody::Compress { .. } => "compress",
+            CommandBody::GetQuota { .. } => "get-quota",
+            CommandBody::GetQuotaRoot { .. } => "get-quota-root",
+            CommandBody::SetQuota { .. } => "set-quota",
+            CommandBody::Move { .. } => "move",
+        }
+    }
+
+    pub(crate) struct CmdWitness {
+        timer: HistogramTimer,
+    }
+
+    impl CmdWitness {
+        pub(crate) fn new(cmd: &Command<'_>) -> Self {
+            let label_value = cmd_to_label(cmd);
+            let metric = IMAP_COMMAND_DURATION.with_label_values(&[label_value]);
+            Self {
+                timer: metric.start_timer(),
+            }
+        }
+
+        pub(crate) fn observe(self) {
+            self.timer.observe_duration();
+        }
     }
 }
