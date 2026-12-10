@@ -12,21 +12,6 @@ use crate::imap::flow;
 use crate::imap::request::Request;
 use crate::imap::response::{Body, Response, ResponseOrIdle, SyncError};
 
-//----- Observability
-use prometheus::{register_int_counter, register_int_gauge, IntCounter, IntGauge};
-
-lazy_static::lazy_static! {
-    pub static ref INSTANCES_CREATED: IntCounter = register_int_counter!(
-        "imap_instances_created_total",
-        "Number of created IMAP sessions since server run",
-    ).unwrap();
-
-    pub static ref INSTANCES_CURRENT: IntGauge = register_int_gauge!(
-        "imap_instances_current",
-        "Number of current IMAP active sessions",
-    ).unwrap();
-}
-
 //-----
 
 pub struct Instance {
