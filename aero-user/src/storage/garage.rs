@@ -7,6 +7,7 @@ use k2v_client::hyper_util::rt::TokioExecutor;
 use serde::Serialize;
 
 use super::*;
+use crate::storage::observability::CollectStoreMetrics;
 
 pub struct GarageRoot {
     k2v_http: HttpClient<HttpsConnector<HttpConnector>, k2v_client::Body>,
@@ -26,7 +27,7 @@ impl GarageRoot {
         Ok(Self { k2v_http, aws_http })
     }
 
-    pub async fn user(&self, conf: GarageConf) -> anyhow::Result<Arc<GarageStore>> {
+    pub async fn user(&self, conf: GarageConf) -> anyhow::Result<Store> {
         let mut unicity: Vec<u8> = vec![];
         unicity.extend_from_slice(file!().as_bytes());
         unicity.append(&mut rmp_serde::to_vec(&conf)?);
@@ -70,12 +71,16 @@ impl GarageRoot {
                 Ok(v) => v,
             };
 
-        Ok(Arc::new(GarageStore {
+        let base_store = GarageStore {
             bucket: conf.bucket,
             s3: s3_client,
             k2v: k2v_client,
             unicity,
-        }))
+        };
+
+        let store = CollectStoreMetrics::new(base_store);
+
+        Ok(Arc::new(store))
     }
 }
 

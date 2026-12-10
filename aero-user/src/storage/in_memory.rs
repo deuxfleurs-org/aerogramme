@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use sodiumoxide::{crypto::hash, hex};
 use tokio::sync::Notify;
 
+use crate::storage::observability::CollectStoreMetrics;
 use crate::storage::*;
 
 /// This implementation is very inneficient, and not completely correct
@@ -14,17 +15,17 @@ use crate::storage::*;
 /// It's intended only for basic debugging, do not use it for advanced tests...
 
 #[derive(Debug, Default)]
-pub struct MemDb(tokio::sync::Mutex<HashMap<String, Arc<MemStore>>>);
+pub struct MemDb(tokio::sync::Mutex<HashMap<String, Store>>);
 impl MemDb {
     pub fn new() -> Self {
         Self(tokio::sync::Mutex::new(HashMap::new()))
     }
 
-    pub async fn user(&self, username: &str) -> Arc<MemStore> {
+    pub async fn user(&self, username: &str) -> Store {
         let mut global_storage = self.0.lock().await;
         global_storage
             .entry(username.to_string())
-            .or_insert(Arc::new(MemStore::new(username)))
+            .or_insert(Arc::new(CollectStoreMetrics::new(MemStore::new(username))))
             .clone()
     }
 }

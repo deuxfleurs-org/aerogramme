@@ -10,6 +10,7 @@
 
 pub mod garage;
 pub mod in_memory;
+mod observability;
 
 use std::collections::HashMap;
 use std::hash::Hash;
