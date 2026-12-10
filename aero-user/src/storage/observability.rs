@@ -63,6 +63,16 @@ impl<T> CollectStoreMetrics<T> {
             .with_label_values(&[op, batch, err_label])
             .inc();
     }
+
+    fn register_blob_error(&self, op: &str, e: &StorageError) {
+        let err_label = match e {
+            StorageError::NotFound => "not_found",
+            _ => "internal",
+        };
+        STORAGE_BLOB_QUERY_ERRORS
+            .with_label_values(&[op, err_label])
+            .inc();
+    }
 }
 
 impl<T> Drop for CollectStoreMetrics<T> {
@@ -172,27 +182,88 @@ impl<T: IStore + std::marker::Sync> IStore for CollectStoreMetrics<T> {
             self.register_row_error("poll", "true", e);
         }
 
+        // Forward
         res
     }
 
     async fn blob_fetch(&self, blob_ref: &BlobRef) -> Result<BlobVal, StorageError> {
-        self.0.blob_fetch(blob_ref).await
+        // Timing
+        let metric = STORAGE_BLOB_QUERY_DURATION.with_label_values(&["fetch"]);
+        let timer = metric.start_timer();
+        let res = self.0.blob_fetch(blob_ref).await;
+        timer.observe_duration();
+
+        // Error path
+        if let Err(ref e) = res {
+            self.register_blob_error("fetch", e);
+        }
+
+        // Forward
+        res
     }
 
     async fn blob_insert(&self, blob_val: BlobVal) -> Result<String, StorageError> {
-        self.0.blob_insert(blob_val).await
+        // Timing
+        let metric = STORAGE_BLOB_QUERY_DURATION.with_label_values(&["insert"]);
+        let timer = metric.start_timer();
+        let res = self.0.blob_insert(blob_val).await;
+        timer.observe_duration();
+
+        // Error path
+        if let Err(ref e) = res {
+            self.register_blob_error("insert", e);
+        }
+
+        // Forward
+        res
     }
 
     async fn blob_copy(&self, src: &BlobRef, dst: &BlobRef) -> Result<(), StorageError> {
-        self.0.blob_copy(src, dst).await
+        // Timing
+        let metric = STORAGE_BLOB_QUERY_DURATION.with_label_values(&["copy"]);
+        let timer = metric.start_timer();
+        let res = self.0.blob_copy(src, dst).await;
+        timer.observe_duration();
+
+        // Error path
+        if let Err(ref e) = res {
+            self.register_blob_error("copy", e);
+        }
+
+        // Forward
+        res
     }
 
     async fn blob_list(&self, prefix: &str) -> Result<Vec<BlobRef>, StorageError> {
-        self.0.blob_list(prefix).await
+        // Timing
+        let metric = STORAGE_BLOB_QUERY_DURATION.with_label_values(&["list"]);
+        let timer = metric.start_timer();
+        let res = self.0.blob_list(prefix).await;
+        timer.observe_duration();
+
+        // Error path
+        if let Err(ref e) = res {
+            self.register_blob_error("list", e);
+        }
+
+        // Forward
+        res
     }
 
     async fn blob_rm(&self, blob_ref: &BlobRef) -> Result<(), StorageError> {
-        self.0.blob_rm(blob_ref).await
+        // Timing
+        let metric = STORAGE_BLOB_QUERY_DURATION.with_label_values(&["delete"]);
+        let timer = metric.start_timer();
+        let res = self.0.blob_rm(blob_ref).await;
+        timer.observe_duration();
+
+        // Error path
+        if let Err(ref e) = res {
+            self.register_blob_error("delete", e);
+        }
+
+        // Forward
+        res
     }
 
     fn unique(&self) -> UnicityBuffer {
