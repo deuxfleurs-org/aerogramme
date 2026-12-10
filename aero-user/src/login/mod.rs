@@ -1,5 +1,6 @@
 pub mod demo_provider;
 pub mod ldap_provider;
+pub mod observability;
 pub mod static_provider;
 
 use std::sync::Arc;

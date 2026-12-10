@@ -12,7 +12,7 @@ use aero_proto::lmtp::*;
 use aero_proto::sasl as auth;
 use aero_user::config::*;
 use aero_user::login::ArcLoginProvider;
-use aero_user::login::{demo_provider::*, ldap_provider::*, static_provider::*};
+use aero_user::login::{demo_provider::*, ldap_provider::*, observability::*, static_provider::*};
 
 use crate::metrics;
 use crate::unixsig;
@@ -50,9 +50,13 @@ impl Server {
     pub async fn from_provider_config(config: ProviderConfig) -> Result<Self> {
         tracing::info!("Init as provider");
         let login: ArcLoginProvider = match config.users {
-            UserManagement::Demo => Arc::new(DemoLoginProvider::new()),
-            UserManagement::Static(x) => Arc::new(StaticLoginProvider::new(x).await?),
-            UserManagement::Ldap(x) => Arc::new(LdapLoginProvider::new(x)?),
+            UserManagement::Demo => Arc::new(CollectLoginMetrics::new(DemoLoginProvider::new())),
+            UserManagement::Static(x) => {
+                Arc::new(CollectLoginMetrics::new(StaticLoginProvider::new(x).await?))
+            }
+            UserManagement::Ldap(x) => {
+                Arc::new(CollectLoginMetrics::new(LdapLoginProvider::new(x)?))
+            }
         };
 
         let lmtp_server = config.lmtp.map(|lmtp| LmtpServer::new(lmtp, login.clone()));
