@@ -27,4 +27,3 @@ impl<S: BayouState> History<S> {
             .unwrap_or(&self.checkpoint.0)
     }
 }
-

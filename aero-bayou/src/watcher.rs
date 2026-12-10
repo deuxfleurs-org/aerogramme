@@ -28,7 +28,11 @@ impl K2vWatch {
         Ok(watch)
     }
 
-    pub(crate) async fn background_task(self_weak: Weak<Self>, path: String, storage: storage::Store) {
+    pub(crate) async fn background_task(
+        self_weak: Weak<Self>,
+        path: String,
+        storage: storage::Store,
+    ) {
         let remote_update = match Weak::upgrade(&self_weak) {
             None => return,
             Some(this) => this.learnt_remote_update.clone(),

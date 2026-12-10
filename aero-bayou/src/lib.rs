@@ -1,8 +1,8 @@
-pub mod timestamp;
+mod checkpoint;
 mod engine;
 mod history;
+pub mod timestamp;
 mod watcher;
-mod checkpoint;
 
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -16,8 +16,8 @@ use aero_user::login::Credentials;
 use aero_user::migrate::Migrate;
 use aero_user::storage;
 
-use crate::timestamp::*;
 use crate::engine::BayouEngine;
+use crate::timestamp::*;
 
 const KEEP_STATE_EVERY: usize = 64;
 

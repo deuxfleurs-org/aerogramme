@@ -1,7 +1,7 @@
 use super::*;
+use crate::checkpoint::list_checkpoints;
 use crate::history::History;
 use crate::watcher::K2vWatch;
-use crate::checkpoint::list_checkpoints;
 
 pub(crate) struct BayouEngine<S: BayouState> {
     pub(crate) history: RwLock<History<S>>,
